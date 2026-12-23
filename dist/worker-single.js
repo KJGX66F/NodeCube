@@ -530,6 +530,9 @@ async function loadNodes(fetchFn = fetch, now = Date.now()) {
   const rank = (n) => (String(n.server).includes(":") ? 2
     : ["vless", "vmess", "trojan", "ss"].includes(n.type) ? 0 : 1);
   nodes.sort((a, b) => rank(a) - rank(b));
+  // IPv6 节点只留少量：很多观众家里没 IPv6，这批必超时，看着像大部分都死了
+  let v6 = 0;
+  nodes = nodes.filter((n) => !String(n.server).includes(":") || ++v6 <= 8);
   nodes = nodes.slice(0, 80); // 上限 80，配置不臃肿、测速不卡
   nodes = await probeTcp(nodes); // TCP 节点先测活，死的剔除（UDP 节点保留）
   memo = { at: now, nodes, report, stale: false };
