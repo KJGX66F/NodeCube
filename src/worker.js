@@ -39,6 +39,7 @@ export async function loadNodes(fetchFn = fetch, now = Date.now()) {
     const k = `${n.type}|${n.server}|${n.port}|${n.auth || n.uuid || n.password || ""}`;
     return seen.has(k) ? false : (seen.add(k), true);
   });
+  nodes = nodes.filter((n) => !["hysteria", "naive"].includes(n.type)); // 一代全死、naive 不兼容，腾位置给活的
   const rank = (n) => (String(n.server).includes(":") ? 2
     : ["vless", "vmess", "trojan", "ss"].includes(n.type) ? 0 : 1);
   nodes.sort((a, b) => rank(a) - rank(b));
@@ -51,8 +52,8 @@ export async function loadNodes(fetchFn = fetch, now = Date.now()) {
   nodes = await probeTcp(nodes); // TCP 节点先测活，死的剔除（UDP 节点保留）
   // 测活后限额：活 TCP 最多 50，配置不臃肿
   let aliveTcp = 0;
-  nodes = nodes.filter((n) => !["vless", "vmess", "trojan", "ss"].includes(n.type) || String(n.server).includes(":") || ++aliveTcp <= 50);
-  nodes = nodes.slice(0, 90);
+  nodes = nodes.filter((n) => !["vless", "vmess", "trojan", "ss"].includes(n.type) || String(n.server).includes(":") || ++aliveTcp <= 70);
+  nodes = nodes.slice(0, 120);
   memo = { at: now, nodes, report, stale: false };
   return memo;
 }

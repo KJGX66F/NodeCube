@@ -51,6 +51,24 @@ export const SOURCES = [
     ],
   },
   {
+    id: "haiwanai",
+    label: "大池子源 H（SS 为主，轮换抽样）",
+    sample: 30,
+    urls: [
+      "https://raw.githubusercontent.com/haiwanai/free-nodes/main/sub.txt",
+      "https://cdn.jsdelivr.net/gh/haiwanai/free-nodes@main/sub.txt",
+    ],
+  },
+  {
+    id: "snakem",
+    label: "大池子源 I（轮换抽样）",
+    sample: 30,
+    urls: [
+      "https://raw.githubusercontent.com/snakem982/proxypool/main/source/v2ray-2.txt",
+      "https://cdn.jsdelivr.net/gh/snakem982/proxypool@main/source/v2ray-2.txt",
+    ],
+  },
+  {
     id: "misaka-b64",
     label: "ChromeGo 合并源 B（Base64）",
     urls: [
