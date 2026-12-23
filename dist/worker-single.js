@@ -544,18 +544,32 @@ const ACCESS_KEY = "CHANGE-ME-RANDOM-STRING";
 const TERMS = "仅供学习交流，下载后24小时内删除，不得用于违法用途，后果自负。";
 
 function home(origin, key) {
+  const row = (id, label, path) => `
+<div style="margin-bottom:12px"><div style="font-size:13px;color:#5b7186;margin-bottom:4px">${label}</div>
+<div style="display:flex;gap:8px"><code id="${id}" style="flex:1;background:#f4f8fc;border-radius:8px;padding:9px 10px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${origin}/${key}/${path}</code>
+<button onclick="copyLink('${id}',this)" style="background:#1e88e5;color:#fff;border:0;border-radius:8px;padding:0 18px;cursor:pointer">复制</button></div></div>`;
   return `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>节点魔方 NodeCube</title>
-<body style="font-family:system-ui;max-width:640px;margin:40px auto;padding:0 16px;line-height:1.7">
-<h1>节点魔方 NodeCube</h1>
-<p>${TERMS}</p>
-<ul>
-<li>Clash / Mihomo：<code id="u1">${origin}/${key}/clash</code> <button onclick="copyLink('u1',this)">复制</button></li>
-<li>sing-box：<code id="u2">${origin}/${key}/sb</code> <button onclick="copyLink('u2',this)">复制</button></li>
-<li>Base64 通用：<code id="u3">${origin}/${key}/base64</code> <button onclick="copyLink('u3',this)">复制</button></li>
-<li>Clash / sing-box 含老司机分组与 WARP 链式出口（前置走提取节点）</li>
-</ul>
+<body style="font-family:system-ui;margin:0;background:linear-gradient(180deg,#e8f4ff,#fff);color:#1a2b3c">
+<div style="max-width:640px;margin:0 auto;padding:36px 16px 48px">
+<div style="text-align:center;margin-bottom:20px">
+<div style="font-size:52px">🧊</div>
+<h1 style="margin:6px 0 4px;font-size:30px">节点魔方 <span style="color:#1e88e5">NodeCube</span></h1>
+<p style="margin:0;color:#5b7186;font-size:13px">免费节点订阅 · 自动测活 · 老司机 WARP 出口</p>
+<p style="margin:10px auto 0;max-width:480px;background:#fff3cd;border:1px solid #ffe08a;border-radius:8px;padding:6px 10px;font-size:12px;color:#7a5b00">${TERMS}</p>
+</div>
+<div style="background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(30,136,229,.12);padding:18px">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+<b>订阅链接</b><span style="background:#e3f2fd;color:#1565c0;border-radius:999px;padding:2px 10px;font-size:12px">当前节点 <span id="cnt">加载中…</span> 个 · 每3小时刷新</span></div>
+${row("u1", "Clash / Mihomo（电脑 Clash Verge · 手机 FlClash）", "clash")}
+${row("u2", "sing-box", "sb")}
+${row("u3", "Base64 通用（无老司机/WARP）", "base64")}
+<p style="font-size:12px;color:#5b7186;margin:14px 0 0">Clash / sing-box 含老司机分组与 WARP 链式出口（前置走提取节点）· 已服务端测活过滤，质量以你本地客户端测速为准。</p>
+</div>
+<p style="color:#d32f2f;font-size:13px;text-align:center;margin:18px 0 0">更新订阅失败可以开启代理重新更新，或者使用自定义域名。
+<a href="https://www.youtube.com/watch?v=E3y8IjULqQA" target="_blank" rel="noopener"><button type="button" style="background:#fff;border:1px solid #d32f2f;color:#d32f2f;border-radius:999px;padding:3px 14px;cursor:pointer">免费域名教程</button></a></p>
+</div>
 <script>
 function copyLink(id, btn) {
   var text = document.getElementById(id).textContent;
@@ -572,11 +586,8 @@ function copyLink(id, btn) {
     navigator.clipboard.writeText(text).then(done, fallback);
   } else fallback();
 }
+fetch("${origin}/${key}/health").then(function(r){return r.json()}).then(function(d){document.getElementById("cnt").textContent=d.total}).catch(function(){document.getElementById("cnt").textContent="?"});
 </script>
-<p style="color:#d32f2f;font-size:13px">更新订阅失败可以开启代理重新更新，或者使用自定义域名。
-<a href="https://www.youtube.com/watch?v=E3y8IjULqQA" target="_blank" rel="noopener"><button type="button">免费域名教程</button></a></p>
-<p>当前节点 <span id="cnt">加载中…</span> 个（已服务端测活过滤），来自公开上游源，每 3 小时自动刷新。质量以你本地客户端测速为准。</p>
-<script>fetch("${origin}/${key}/health").then(function(r){return r.json()}).then(function(d){document.getElementById("cnt").textContent=d.total}).catch(function(){document.getElementById("cnt").textContent="?"})</script>
 </body></html>`;
 }
 
