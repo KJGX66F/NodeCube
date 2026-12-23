@@ -84,6 +84,8 @@ function copyLink(id, btn) {
   } else fallback();
 }
 </script>
+<p style="color:#d32f2f;font-size:13px">更新订阅失败可以开启代理重新更新，或者使用自定义域名。
+<a href="https://www.youtube.com/watch?v=E3y8IjULqQA" target="_blank" rel="noopener"><button type="button">免费域名教程</button></a></p>
 <p>当前节点 ${total} 个（已服务端测活过滤），来自公开上游源，每 3 小时自动刷新。质量以你本地客户端测速为准。</p>
 </body></html>`;
 }
