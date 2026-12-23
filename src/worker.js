@@ -45,11 +45,14 @@ export async function loadNodes(fetchFn = fetch, now = Date.now()) {
   // IPv6 节点只留少量：很多观众家里没 IPv6，这批必超时，看着像大部分都死了
   let v6 = 0;
   nodes = nodes.filter((n) => !String(n.server).includes(":") || ++v6 <= 8);
-  // 分类限额：TCP 最多 50，UDP 节点全留（WARP前置靠它们，不能被 TCP 挤光）
+  // 测活前 TCP 放宽到 180（大池子抽样要够量测），UDP 全留保 WARP前置
   let tcp = 0;
-  nodes = nodes.filter((n) => !["vless", "vmess", "trojan", "ss"].includes(n.type) || String(n.server).includes(":") || ++tcp <= 50);
-  nodes = nodes.slice(0, 90);
+  nodes = nodes.filter((n) => !["vless", "vmess", "trojan", "ss"].includes(n.type) || String(n.server).includes(":") || ++tcp <= 180);
   nodes = await probeTcp(nodes); // TCP 节点先测活，死的剔除（UDP 节点保留）
+  // 测活后限额：活 TCP 最多 50，配置不臃肿
+  let aliveTcp = 0;
+  nodes = nodes.filter((n) => !["vless", "vmess", "trojan", "ss"].includes(n.type) || String(n.server).includes(":") || ++aliveTcp <= 50);
+  nodes = nodes.slice(0, 90);
   memo = { at: now, nodes, report, stale: false };
   return memo;
 }

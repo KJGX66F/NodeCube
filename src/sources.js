@@ -28,7 +28,7 @@ export const SOURCES = [
   {
     id: "tssf",
     label: "大池子源 E（VMess 200 个，轮换抽样测活）",
-    sample: 60, // 每轮抽 60 个进测活，3 小时换一批，活的留下
+    sample: 150, // 每轮抽 60 个进测活，3 小时换一批，活的留下
     urls: [
       "https://raw.githubusercontent.com/ts-sf/fly/main/v2",
       "https://cdn.jsdelivr.net/gh/ts-sf/fly@main/v2",
