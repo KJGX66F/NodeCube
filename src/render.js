@@ -106,7 +106,6 @@ export function renderClash(nodes) {
     "      - 老司机",
     ...DNS_SERVERS.map((d) => `      - ${q(warpName(d))}`),
     ...names.map((n) => `      - ${q(n)}`),
-    "      - DIRECT",
     "  - name: 自动选择",
     "    type: url-test",
     "    url: http://www.gstatic.com/generate_204",
