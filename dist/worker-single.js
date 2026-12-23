@@ -692,7 +692,8 @@ async function probeTcp(nodes) {
   }
   await Promise.all(Array.from({ length: 20 }, worker));
   if (!alive.size) return nodes;
-  return nodes.filter((n) => !tcp.includes(n) || alive.has(n));
+  // vmess/ss 没测到的（超预算）直接丢，只留测活通过的；其他协议全留
+  return nodes.filter((n) => !["vmess", "ss"].includes(n.type) || String(n.server).includes(":") || alive.has(n));
 }
 
 // 伪装页：无密钥访问时展示，看起来像个普通小工具站
