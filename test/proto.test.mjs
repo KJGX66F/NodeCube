@@ -51,12 +51,14 @@ assert.equal(loaded.nodes.length, 4, "空源自动回退到下一源");
 assert.equal(loaded.report[0].count, 0);
 
 // 访问密钥：无密钥/错密钥 403，带对密钥才放行（首页不抓上游也先验密钥）
-const decoyRes = await worker.fetch(new Request("https://x.example/"));
+const setupRes = await worker.fetch(new Request("https://x.example/"));
+assert.ok((await setupRes.text()).includes("请先设置访问密钥"), "没加密钥提示去加");
+const decoyRes = await worker.fetch(new Request("https://x.example/"), { ACCESS_KEY: "testkey123" });
 assert.equal(decoyRes.status, 200, "无密钥给伪装页");
 assert.ok((await decoyRes.text()).includes("云间小站"), "伪装页内容");
-assert.ok(!(await (await worker.fetch(new Request("https://x.example/clash?key=wrong"))).text()).includes("proxies"), "错密钥不给订阅");
-assert.equal((await worker.fetch(new Request("https://x.example/?key=CHANGE-ME-RANDOM-STRING"))).status, 200, "旧 ?key= 兼容");
-assert.equal((await worker.fetch(new Request("https://x.example/CHANGE-ME-RANDOM-STRING/"))).status, 200, "路径式密钥放行");
-assert.ok(!(await (await worker.fetch(new Request("https://x.example/wrong/clash"))).text()).includes("proxies"), "路径错密钥不给订阅");
+assert.ok(!(await (await worker.fetch(new Request("https://x.example/clash?key=wrong"), { ACCESS_KEY: "testkey123" })).text()).includes("proxies"), "错密钥不给订阅");
+assert.equal((await worker.fetch(new Request("https://x.example/?key=testkey123"), { ACCESS_KEY: "testkey123" })).status, 200, "旧 ?key= 兼容");
+assert.equal((await worker.fetch(new Request("https://x.example/testkey123/"), { ACCESS_KEY: "testkey123" })).status, 200, "路径式密钥放行");
+assert.ok(!(await (await worker.fetch(new Request("https://x.example/wrong/clash"), { ACCESS_KEY: "testkey123" })).text()).includes("proxies"), "路径错密钥不给订阅");
 
 console.log("ALL TESTS PASS: parse/render/fallback/access-key");

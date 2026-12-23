@@ -62,11 +62,28 @@ function home(origin, key, total) {
 <h1>节点魔方 NodeCube</h1>
 <p>${TERMS}</p>
 <ul>
-<li>Clash / Mihomo：<code id="u1">${origin}/${key}/clash</code> <button onclick="navigator.clipboard.writeText(document.getElementById('u1').textContent);this.textContent='已复制'">复制</button></li>
-<li>sing-box：<code id="u2">${origin}/${key}/sb</code> <button onclick="navigator.clipboard.writeText(document.getElementById('u2').textContent);this.textContent='已复制'">复制</button></li>
-<li>Base64 通用：<code id="u3">${origin}/${key}/base64</code> <button onclick="navigator.clipboard.writeText(document.getElementById('u3').textContent);this.textContent='已复制'">复制</button></li>
+<li>Clash / Mihomo：<code id="u1">${origin}/${key}/clash</code> <button onclick="copyLink('u1',this)">复制</button></li>
+<li>sing-box：<code id="u2">${origin}/${key}/sb</code> <button onclick="copyLink('u2',this)">复制</button></li>
+<li>Base64 通用：<code id="u3">${origin}/${key}/base64</code> <button onclick="copyLink('u3',this)">复制</button></li>
 <li>Clash / sing-box 含老司机分组与 WARP 链式出口（前置走提取节点）</li>
 </ul>
+<script>
+function copyLink(id, btn) {
+  var text = document.getElementById(id).textContent;
+  function done() { btn.textContent = "已复制"; setTimeout(function(){ btn.textContent = "复制"; }, 2000); }
+  function fallback() {
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    try { document.execCommand("copy"); done(); }
+    catch (e) { btn.textContent = "复制失败，长按链接复制"; }
+    document.body.removeChild(ta);
+  }
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(done, fallback);
+  } else fallback();
+}
+</script>
 <p>当前节点 ${total} 个（已服务端测活过滤），来自公开上游源，每 3 小时自动刷新。质量以你本地客户端测速为准。</p>
 </body></html>`;
 }
@@ -75,6 +92,10 @@ export default {
   async fetch(request, env = {}) {
     const url = new URL(request.url);
     const key = env.ACCESS_KEY || ACCESS_KEY;
+    if (key === "CHANGE-ME-RANDOM-STRING") {
+      // 没设置访问密钥：直接提示去加，伪装页和订阅都不给
+      return new Response(setupPage(), { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    }
     // 路径式密钥：/密钥/clash（旧 ?key= 写法也兼容）
     const seg = url.pathname.split("/").filter(Boolean);
     let path = url.pathname;
@@ -170,4 +191,22 @@ footer{margin-top:40px;color:#99a;font-size:13px}
 </div>
 <footer>© 云间小站 · 用心生活</footer>
 </div></body></html>`;
+}
+
+// 未设置密钥提示页（用户定稿文案）
+function setupPage() {
+  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>请先设置访问密钥</title>
+<body style="font-family:system-ui;max-width:640px;margin:40px auto;padding:0 16px;line-height:1.8">
+<h1>⚠️ 还差一步：请先设置访问密钥</h1>
+<p>你的云间小站，还没设置访问密钥，现在不能使用。</p>
+<p>请到 Cloudflare 控制台 → 你的 Worker → 设置 → 变量和机密 → 添加变量：</p>
+<ul>
+<li>名称：<code>ACCESS_KEY</code></li>
+<li>值：你自己随便敲一串随机字母数字（别用 123，别照抄示例）</li>
+</ul>
+<p>保存部署后，用 <code>https://你的地址/你的密钥/</code> 打开就能用了。</p>
+<p>${TERMS}</p>
+</body></html>`;
 }
