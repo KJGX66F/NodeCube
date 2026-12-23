@@ -671,8 +671,10 @@ const worker = {
 async function probeTcp(nodes) {
   let connect;
   try { ({ connect } = await import("cloudflare:sockets")); } catch { return nodes; }
-  const tcp = nodes.filter((n) => ["vless", "vmess", "trojan", "ss"].includes(n.type)
-    && !String(n.server).includes(":"));
+  // CF 免费版子请求上限 50：测活预算只给大池子的 vmess/ss（最多 45），
+  // vless/trojan 精选源实测存活率高，直接保留不占预算
+  const tcp = nodes.filter((n) => ["vmess", "ss"].includes(n.type)
+    && !String(n.server).includes(":")).slice(0, 45);
   if (!tcp.length) return nodes;
   const alive = new Set();
   let i = 0;
