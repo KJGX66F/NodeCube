@@ -5,7 +5,7 @@ import { renderClash, renderSingbox, renderBase64 } from "./render.js";
 
 let memo = null; // { at, nodes, report }
 
-async function fetchSource(source, fetchFn) {
+async function fetchSource(source, fetchFn, now = Date.now()) {
   for (const url of source.urls) {
     try {
       const res = await fetchFn(url, {
@@ -13,7 +13,12 @@ async function fetchSource(source, fetchFn) {
         cf: { cacheTtl: CACHE_TTL_SECONDS, cacheEverything: true },
       });
       if (!res.ok) continue;
-      const { nodes, skipped } = parseLinks(await res.text());
+      let { nodes, skipped } = parseLinks(await res.text());
+      if (source.sample && nodes.length > source.sample) {
+        // 大池子轮换抽样：每 3 小时换一批进测活，活的留下，越刷活越多
+        const start = (Math.floor(now / (CACHE_TTL_SECONDS * 1000)) * source.sample) % nodes.length;
+        nodes = [...nodes.slice(start), ...nodes.slice(0, start)].slice(0, source.sample);
+      }
       if (nodes.length) return { nodes, skipped, via: url };
     } catch { /* 切镜像/下一源 */ }
   }
@@ -22,7 +27,7 @@ async function fetchSource(source, fetchFn) {
 
 export async function loadNodes(fetchFn = fetch, now = Date.now()) {
   if (memo && now - memo.at < CACHE_TTL_SECONDS * 1000) return memo;
-  const results = await Promise.all(SOURCES.map((s) => fetchSource(s, fetchFn)));
+  const results = await Promise.all(SOURCES.map((s) => fetchSource(s, fetchFn, now)));
   const report = SOURCES.map((s, i) => ({ id: s.id, count: results[i].nodes.length, skipped: results[i].skipped, ok: !!results[i].via }));
   let nodes = results.flatMap((r) => r.nodes); // 多源并行合并
   if (!nodes.length && memo?.nodes.length) {
