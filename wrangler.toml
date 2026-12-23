@@ -1,0 +1,8 @@
+# 部署时把 name 改成你自己的随机串，不要照抄，不要带 node/clash/free/vpn 等词
+name = "change-me-random-string"
+main = "src/worker.js"
+compatibility_date = "2025-01-01"
+
+# 访问密钥：也可以在 Cloudflare 控制台「变量和机密」里加 ACCESS_KEY，变量优先
+# [vars]
+# ACCESS_KEY = "改成你自己的随机串"

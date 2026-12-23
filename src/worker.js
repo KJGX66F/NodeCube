@@ -1,0 +1,173 @@
+// 入口：抓上游（缓存+多源回退）→ 三种订阅 / 健康检查 / 首页条款
+import { SOURCES, CACHE_TTL_SECONDS } from "./sources.js";
+import { parseLinks } from "./parse.js";
+import { renderClash, renderSingbox, renderBase64 } from "./render.js";
+
+let memo = null; // { at, nodes, report }
+
+async function fetchSource(source, fetchFn) {
+  for (const url of source.urls) {
+    try {
+      const res = await fetchFn(url, {
+        headers: { "User-Agent": "Mozilla/5.0" },
+        cf: { cacheTtl: CACHE_TTL_SECONDS, cacheEverything: true },
+      });
+      if (!res.ok) continue;
+      const { nodes, skipped } = parseLinks(await res.text());
+      if (nodes.length) return { nodes, skipped, via: url };
+    } catch { /* 切镜像/下一源 */ }
+  }
+  return { nodes: [], skipped: 0, via: null };
+}
+
+export async function loadNodes(fetchFn = fetch, now = Date.now()) {
+  if (memo && now - memo.at < CACHE_TTL_SECONDS * 1000) return memo;
+  const report = [];
+  let nodes = [];
+  for (const source of SOURCES) {
+    const r = await fetchSource(source, fetchFn);
+    report.push({ id: source.id, count: r.nodes.length, skipped: r.skipped, ok: !!r.via });
+    nodes.push(...r.nodes); // 多源合并
+  }
+  if (!nodes.length && memo?.nodes.length) {
+    return { ...memo, stale: true, report }; // 全源失败：用旧缓存，不给空订阅装正常
+  }
+  // 跨源去重 + IPv4/域名 TCP 节点排前面，IPv6/UDP 靠后
+  const seen = new Set();
+  nodes = nodes.filter((n) => {
+    const k = `${n.type}|${n.server}|${n.port}|${n.auth || n.uuid || n.password || ""}`;
+    return seen.has(k) ? false : (seen.add(k), true);
+  });
+  const rank = (n) => (String(n.server).includes(":") ? 2
+    : ["vless", "vmess", "trojan", "ss"].includes(n.type) ? 0 : 1);
+  nodes.sort((a, b) => rank(a) - rank(b));
+  nodes = nodes.slice(0, 80); // 上限 80，配置不臃肿、测速不卡
+  nodes = await probeTcp(nodes); // TCP 节点先测活，死的剔除（UDP 节点保留）
+  memo = { at: now, nodes, report, stale: false };
+  return memo;
+}
+
+// 访问密钥：订阅链接把密钥放在路径里（域名/密钥/clash）才能用，防止地址外泄被白嫖。
+// 部署前改成你自己的随机串，或在 CF 里加变量 ACCESS_KEY（变量优先）。
+// 注意：密钥别发截图、别公开，换密钥后旧链接立即失效。
+const ACCESS_KEY = "CHANGE-ME-RANDOM-STRING";
+
+const TERMS = "仅供学习交流，下载后24小时内删除，不得用于违法用途，后果自负。";
+
+function home(origin, key, total) {
+  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>节点魔方 NodeCube</title>
+<body style="font-family:system-ui;max-width:640px;margin:40px auto;padding:0 16px;line-height:1.7">
+<h1>节点魔方 NodeCube</h1>
+<p>${TERMS}</p>
+<ul>
+<li>Clash / Mihomo：<code id="u1">${origin}/${key}/clash</code> <button onclick="navigator.clipboard.writeText(document.getElementById('u1').textContent);this.textContent='已复制'">复制</button></li>
+<li>sing-box：<code id="u2">${origin}/${key}/sb</code> <button onclick="navigator.clipboard.writeText(document.getElementById('u2').textContent);this.textContent='已复制'">复制</button></li>
+<li>Base64 通用：<code id="u3">${origin}/${key}/base64</code> <button onclick="navigator.clipboard.writeText(document.getElementById('u3').textContent);this.textContent='已复制'">复制</button></li>
+<li>Clash / sing-box 含老司机分组与 WARP 链式出口（前置走提取节点）</li>
+</ul>
+<p>当前节点 ${total} 个（已服务端测活过滤），来自公开上游源，每 3 小时自动刷新。质量以你本地客户端测速为准。</p>
+</body></html>`;
+}
+
+export default {
+  async fetch(request, env = {}) {
+    const url = new URL(request.url);
+    const key = env.ACCESS_KEY || ACCESS_KEY;
+    // 路径式密钥：/密钥/clash（旧 ?key= 写法也兼容）
+    const seg = url.pathname.split("/").filter(Boolean);
+    let path = url.pathname;
+    if (seg[0] === key) path = "/" + seg.slice(1).join("/");
+    else if (url.searchParams.get("key") !== key) {
+      // 无密钥访问：伪装页，看不出是订阅服务
+      return new Response(decoy(), { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    }
+    const { nodes, report, stale } = await loadNodes();
+    const head = {
+      "Cache-Control": `public, max-age=${CACHE_TTL_SECONDS}`,
+      "profile-update-interval": "3", // 客户端每 3 小时自动更新订阅
+    };
+    if (path === "/health") {
+      return Response.json({
+        ok: nodes.length > 0, stale: !!stale, total: nodes.length,
+        byType: nodes.reduce((a, n) => ((a[n.type] = (a[n.type] || 0) + 1), a), {}),
+        sources: report,
+      });
+    }
+    if (!nodes.length && path !== "/") {
+      return new Response("上游源暂时为空，请稍后再试。\n" + TERMS,
+        { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
+    switch (path) {
+      case "/clash":
+        return new Response(renderClash(nodes),
+          { headers: { ...head, "Content-Type": "text/yaml; charset=utf-8", "Content-Disposition": "attachment; filename=NodeCube.yaml" } });
+      case "/sb":
+        return new Response(renderSingbox(nodes),
+          { headers: { ...head, "Content-Type": "application/json; charset=utf-8", "Content-Disposition": "attachment; filename=NodeCube.json" } });
+      case "/base64":
+        return new Response(renderBase64(nodes),
+          { headers: { ...head, "Content-Type": "text/plain; charset=utf-8" } });
+      default:
+        return new Response(home(url.origin, key, nodes.length),
+          { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    }
+  },
+};
+
+// 服务端 TCP 测活：Worker 里用 cloudflare:sockets 连一下，连不上=死节点剔除。
+// 本地 Node 没有这个模块时跳过；全测死时保留原列表，避免空订阅。
+async function probeTcp(nodes) {
+  let connect;
+  try { ({ connect } = await import("cloudflare:sockets")); } catch { return nodes; }
+  const tcp = nodes.filter((n) => ["vless", "vmess", "trojan", "ss"].includes(n.type)
+    && !String(n.server).includes(":"));
+  if (!tcp.length) return nodes;
+  const alive = new Set();
+  let i = 0;
+  async function worker() {
+    while (i < tcp.length) {
+      const n = tcp[i++];
+      try {
+        const sock = connect({ hostname: n.server, port: n.port });
+        await Promise.race([sock.opened,
+          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 2500))]);
+        alive.add(n);
+        await sock.close();
+      } catch { /* 死节点 */ }
+    }
+  }
+  await Promise.all(Array.from({ length: 20 }, worker));
+  if (!alive.size) return nodes;
+  return nodes.filter((n) => !tcp.includes(n) || alive.has(n));
+}
+
+// 伪装页：无密钥访问时展示，看起来像个普通小工具站
+function decoy() {
+  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>云间小站 · 生活小工具</title>
+<style>
+body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:linear-gradient(160deg,#eef4ff,#f7fbff 55%,#fff);color:#223}
+.wrap{max-width:760px;margin:0 auto;padding:56px 20px}
+h1{font-size:34px;margin:0 0 8px} .sub{color:#667;margin-bottom:32px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.card{background:#fff;border:1px solid #e3ebf7;border-radius:14px;padding:18px;box-shadow:0 2px 10px rgba(60,100,180,.06)}
+.card b{display:block;margin-bottom:6px} .card span{color:#778;font-size:14px;line-height:1.6}
+footer{margin-top:40px;color:#99a;font-size:13px}
+</style>
+<div class="wrap">
+<h1>云间小站</h1>
+<p class="sub">一些顺手的小工具，慢慢添置中。</p>
+<div class="grid">
+<div class="card"><b>今日黄历</b><span>宜出行、宜学习，忌熬夜刷手机。</span></div>
+<div class="card"><b>单位换算</b><span>长度、重量、温度，随手一算。</span></div>
+<div class="card"><b>记事便签</b><span>临时想法先记下来，回头再整理。</span></div>
+<div class="card"><b>天气备忘</b><span>出门前看一眼，带伞不带伞。</span></div>
+<div class="card"><b>读书摘抄</b><span>读到好句子，摘一句存着。</span></div>
+<div class="card"><b>生活清单</b><span>柴米油盐，列清楚不遗漏。</span></div>
+</div>
+<footer>© 云间小站 · 用心生活</footer>
+</div></body></html>`;
+}
