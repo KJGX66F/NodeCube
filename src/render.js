@@ -233,7 +233,7 @@ export function renderSingbox(nodes) {
     outbounds: [
       { type: "selector", tag: "节点选择", outbounds: ["自动选择", "老司机", ...DNS_SERVERS.map(warpName), ...tags, "direct"], default: "自动选择" },
       { type: "urltest", tag: "自动选择", outbounds: tags, url: "http://www.gstatic.com/generate_204", interval: "5m", tolerance: 50 },
-      { type: "urltest", tag: "WARP前置", outbounds: nodes.filter((n) => ["hysteria", "hysteria2", "tuic"].includes(n.type) || n.udp).map((n) => n.name), url: "http://www.gstatic.com/generate_204", interval: "5m", tolerance: 50 },
+      { type: "urltest", tag: "WARP前置", outbounds: (nodes.filter((n) => ["hysteria", "hysteria2", "tuic"].includes(n.type) || n.udp).map((n) => n.name).length ? nodes.filter((n) => ["hysteria", "hysteria2", "tuic"].includes(n.type) || n.udp).map((n) => n.name) : nodes.map((n) => n.name)), url: "http://www.gstatic.com/generate_204", interval: "5m", tolerance: 50 },
       { type: "urltest", tag: "老司机自动", outbounds: DNS_SERVERS.map(warpName), url: "http://www.gstatic.com/generate_204", interval: "5m", tolerance: 50 },
       { type: "selector", tag: "老司机", outbounds: ["老司机自动", ...DNS_SERVERS.map(warpName), "自动选择"], default: "老司机自动" },
       ...outs,

@@ -462,7 +462,7 @@ function renderSingbox(nodes) {
     outbounds: [
       { type: "selector", tag: "节点选择", outbounds: ["自动选择", "老司机", ...DNS_SERVERS.map(warpName), ...tags, "direct"], default: "自动选择" },
       { type: "urltest", tag: "自动选择", outbounds: tags, url: "http://www.gstatic.com/generate_204", interval: "5m", tolerance: 50 },
-      { type: "urltest", tag: "WARP前置", outbounds: nodes.filter((n) => ["hysteria", "hysteria2", "tuic"].includes(n.type) || n.udp).map((n) => n.name), url: "http://www.gstatic.com/generate_204", interval: "5m", tolerance: 50 },
+      { type: "urltest", tag: "WARP前置", outbounds: (nodes.filter((n) => ["hysteria", "hysteria2", "tuic"].includes(n.type) || n.udp).map((n) => n.name).length ? nodes.filter((n) => ["hysteria", "hysteria2", "tuic"].includes(n.type) || n.udp).map((n) => n.name) : nodes.map((n) => n.name)), url: "http://www.gstatic.com/generate_204", interval: "5m", tolerance: 50 },
       { type: "urltest", tag: "老司机自动", outbounds: DNS_SERVERS.map(warpName), url: "http://www.gstatic.com/generate_204", interval: "5m", tolerance: 50 },
       { type: "selector", tag: "老司机", outbounds: ["老司机自动", ...DNS_SERVERS.map(warpName), "自动选择"], default: "老司机自动" },
       ...outs,
@@ -547,7 +547,10 @@ async function loadNodes(fetchFn = fetch, now = Date.now()) {
   // IPv6 节点只留少量：很多观众家里没 IPv6，这批必超时，看着像大部分都死了
   let v6 = 0;
   nodes = nodes.filter((n) => !String(n.server).includes(":") || ++v6 <= 8);
-  nodes = nodes.slice(0, 80); // 上限 80，配置不臃肿、测速不卡
+  // 分类限额：TCP 最多 50，UDP 节点全留（WARP前置靠它们，不能被 TCP 挤光）
+  let tcp = 0;
+  nodes = nodes.filter((n) => !["vless", "vmess", "trojan", "ss"].includes(n.type) || String(n.server).includes(":") || ++tcp <= 50);
+  nodes = nodes.slice(0, 90);
   nodes = await probeTcp(nodes); // TCP 节点先测活，死的剔除（UDP 节点保留）
   memo = { at: now, nodes, report, stale: false };
   return memo;
