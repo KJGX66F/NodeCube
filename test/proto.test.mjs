@@ -47,7 +47,7 @@ const fakeFetch = async (url) => ({
   text: async () => (url.includes("sub_raw") ? "" : FIXTURE),
 });
 const loaded = await loadNodes(fakeFetch, Date.now() + 10_000_000);
-assert.equal(loaded.nodes.length, 4, "空源自动回退到下一源");
+assert.equal(loaded.nodes.length, 3, "空源自动回退到下一源（hysteria一代已过滤）");
 assert.equal(loaded.report[0].count, 0);
 
 // 访问密钥：无密钥/错密钥 403，带对密钥才放行（首页不抓上游也先验密钥）

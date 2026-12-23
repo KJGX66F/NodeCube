@@ -53,6 +53,24 @@ const SOURCES = [
     ],
   },
   {
+    id: "haiwanai",
+    label: "大池子源 H（SS 为主，轮换抽样）",
+    sample: 30,
+    urls: [
+      "https://raw.githubusercontent.com/haiwanai/free-nodes/main/sub.txt",
+      "https://cdn.jsdelivr.net/gh/haiwanai/free-nodes@main/sub.txt",
+    ],
+  },
+  {
+    id: "snakem",
+    label: "大池子源 I（轮换抽样）",
+    sample: 30,
+    urls: [
+      "https://raw.githubusercontent.com/snakem982/proxypool/main/source/v2ray-2.txt",
+      "https://cdn.jsdelivr.net/gh/snakem982/proxypool@main/source/v2ray-2.txt",
+    ],
+  },
+  {
     id: "misaka-b64",
     label: "ChromeGo 合并源 B（Base64）",
     urls: [
@@ -556,6 +574,7 @@ async function loadNodes(fetchFn = fetch, now = Date.now()) {
     const k = `${n.type}|${n.server}|${n.port}|${n.auth || n.uuid || n.password || ""}`;
     return seen.has(k) ? false : (seen.add(k), true);
   });
+  nodes = nodes.filter((n) => !["hysteria", "naive"].includes(n.type)); // 一代全死、naive 不兼容，腾位置给活的
   const rank = (n) => (String(n.server).includes(":") ? 2
     : ["vless", "vmess", "trojan", "ss"].includes(n.type) ? 0 : 1);
   nodes.sort((a, b) => rank(a) - rank(b));
@@ -568,8 +587,8 @@ async function loadNodes(fetchFn = fetch, now = Date.now()) {
   nodes = await probeTcp(nodes); // TCP 节点先测活，死的剔除（UDP 节点保留）
   // 测活后限额：活 TCP 最多 50，配置不臃肿
   let aliveTcp = 0;
-  nodes = nodes.filter((n) => !["vless", "vmess", "trojan", "ss"].includes(n.type) || String(n.server).includes(":") || ++aliveTcp <= 50);
-  nodes = nodes.slice(0, 90);
+  nodes = nodes.filter((n) => !["vless", "vmess", "trojan", "ss"].includes(n.type) || String(n.server).includes(":") || ++aliveTcp <= 70);
+  nodes = nodes.slice(0, 120);
   memo = { at: now, nodes, report, stale: false };
   return memo;
 }
