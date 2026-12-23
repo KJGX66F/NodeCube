@@ -44,3 +44,7 @@
 ## 使用条款
 
 仅供学习交流，下载后24小时内删除，不得用于违法用途，后果自负。
+
+## Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=KJGX66F/NodeCube&type=Date)](https://star-history.com/#KJGX66F/NodeCube&Date)
