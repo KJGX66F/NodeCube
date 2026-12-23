@@ -26,12 +26,28 @@ export const SOURCES = [
     ],
   },
   {
-    id: "tssf",
-    label: "大池子源 E（VMess 200 个，轮换抽样测活）",
-    sample: 150, // 每轮抽 60 个进测活，3 小时换一批，活的留下
+    id: "ermaozi",
+    label: "大池子源 E（上游已测活 reachable，轮换抽样）",
+    sample: 45,
     urls: [
-      "https://raw.githubusercontent.com/ts-sf/fly/main/v2",
-      "https://cdn.jsdelivr.net/gh/ts-sf/fly@main/v2",
+      "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/reachable/v2ray.txt",
+      "https://cdn.jsdelivr.net/gh/ermaozi/get_subscribe@main/subscribe/reachable/v2ray.txt",
+    ],
+  },
+  {
+    id: "free18",
+    label: "精选源 F（VLESS）",
+    urls: [
+      "https://raw.githubusercontent.com/free18/v2ray/main/v.txt",
+      "https://cdn.jsdelivr.net/gh/free18/v2ray@main/v.txt",
+    ],
+  },
+  {
+    id: "ripao",
+    label: "精选源 G（VLESS）",
+    urls: [
+      "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub",
+      "https://cdn.jsdelivr.net/gh/ripaojiedian/freenode@main/sub",
     ],
   },
   {
