@@ -515,13 +515,9 @@ async function fetchSource(source, fetchFn) {
 
 async function loadNodes(fetchFn = fetch, now = Date.now()) {
   if (memo && now - memo.at < CACHE_TTL_SECONDS * 1000) return memo;
-  const report = [];
-  let nodes = [];
-  for (const source of SOURCES) {
-    const r = await fetchSource(source, fetchFn);
-    report.push({ id: source.id, count: r.nodes.length, skipped: r.skipped, ok: !!r.via });
-    nodes.push(...r.nodes); // 多源合并
-  }
+  const results = await Promise.all(SOURCES.map((s) => fetchSource(s, fetchFn)));
+  const report = SOURCES.map((s, i) => ({ id: s.id, count: results[i].nodes.length, skipped: results[i].skipped, ok: !!results[i].via }));
+  let nodes = results.flatMap((r) => r.nodes); // 多源并行合并
   if (!nodes.length && memo?.nodes.length) {
     return { ...memo, stale: true, report }; // 全源失败：用旧缓存，不给空订阅装正常
   }
@@ -547,7 +543,7 @@ const ACCESS_KEY = "CHANGE-ME-RANDOM-STRING";
 
 const TERMS = "仅供学习交流，下载后24小时内删除，不得用于违法用途，后果自负。";
 
-function home(origin, key, total) {
+function home(origin, key) {
   return `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>节点魔方 NodeCube</title>
@@ -579,7 +575,8 @@ function copyLink(id, btn) {
 </script>
 <p style="color:#d32f2f;font-size:13px">更新订阅失败可以开启代理重新更新，或者使用自定义域名。
 <a href="https://www.youtube.com/watch?v=E3y8IjULqQA" target="_blank" rel="noopener"><button type="button">免费域名教程</button></a></p>
-<p>当前节点 ${total} 个（已服务端测活过滤），来自公开上游源，每 3 小时自动刷新。质量以你本地客户端测速为准。</p>
+<p>当前节点 <span id="cnt">加载中…</span> 个（已服务端测活过滤），来自公开上游源，每 3 小时自动刷新。质量以你本地客户端测速为准。</p>
+<script>fetch("${origin}/${key}/health").then(function(r){return r.json()}).then(function(d){document.getElementById("cnt").textContent=d.total}).catch(function(){document.getElementById("cnt").textContent="?"})</script>
 </body></html>`;
 }
 
@@ -598,6 +595,9 @@ const worker = {
     else if (url.searchParams.get("key") !== key) {
       // 无密钥访问：伪装页，看不出是订阅服务
       return new Response(decoy(), { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    }
+    if (path === "/" || path === "") {
+      return new Response(home(url.origin, key), { headers: { "Content-Type": "text/html; charset=utf-8" } });
     }
     const { nodes, report, stale } = await loadNodes();
     const head = {
@@ -626,7 +626,7 @@ const worker = {
         return new Response(renderBase64(nodes),
           { headers: { ...head, "Content-Type": "text/plain; charset=utf-8" } });
       default:
-        return new Response(home(url.origin, key, nodes.length),
+        return new Response(home(url.origin, key),
           { headers: { "Content-Type": "text/html; charset=utf-8" } });
     }
   },
