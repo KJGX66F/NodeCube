@@ -12,6 +12,7 @@ const body = [
   strip("./src/sources.js"),
   strip("./src/parse.js"),
   strip("./src/warp.js"),
+  strip("./src/residential.js"),
   strip("./src/render.js"),
   strip("./src/worker.js"),
   "export default worker;",

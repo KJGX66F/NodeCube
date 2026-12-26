@@ -77,7 +77,27 @@ function clashWarp(dns) {
   ].join("\n");
 }
 
-export function renderClash(nodes) {
+function clashResidential(n) {
+  const block = (k, v) => [`    ${k}: |`, ...v.split("\n").map((l) => "      " + l)];
+  return [
+    `  - name: ${q(n.name)}`,
+    "    type: openvpn",
+    `    server: ${q(n.server)}`,
+    `    port: ${n.port}`,
+    `    proto: ${n.proto}`,
+    "    username: vpn",
+    "    password: vpn",
+    `    cipher: ${n.cipher}`,
+    `    auth: ${n.auth}`,
+    ...block("ca", n.ca),
+    ...block("cert", n.cert),
+    ...block("key", n.key),
+    "    mtu: 1280",
+    "    dialer-proxy: 住宅前置", // 链式：TCP前置 -> 住宅落地 -> 家宽出口
+  ].join("\n");
+}
+
+export function renderClash(nodes, residential = []) {
   nodes = nodes.filter((n) => n.type !== "naive"); // Mihomo 不支持 naive，只进 sing-box/Base64
   nodes = uniqueNames(nodes);
   const names = nodes.map((n) => n.name);
@@ -98,11 +118,13 @@ export function renderClash(nodes) {
     "proxies:",
     ...nodes.map(clashProxy),
     ...DNS_SERVERS.map(clashWarp),
+    ...residential.map(clashResidential),
     "proxy-groups:",
     "  - name: 节点选择",
     "    type: select",
     "    proxies:",
     "      - 自动选择",
+    ...(residential.length ? ["      - 🏠住宅落地"] : []),
     "      - 老司机",
     ...DNS_SERVERS.map((d) => `      - ${q(warpName(d))}`),
     ...names.map((n) => `      - ${q(n)}`),
@@ -137,6 +159,30 @@ export function renderClash(nodes) {
     "      - 老司机自动",
     ...DNS_SERVERS.map((d) => `      - ${q(warpName(d))}`),
     "      - 自动选择",
+    ...(residential.length ? [
+      "  - name: 🏠住宅落地",
+      "    type: select",
+      "    proxies:",
+      "      - 住宅自动",
+      ...residential.map((n) => `      - ${q(n.name)}`),
+      "  - name: 住宅前置",
+      "    type: url-test",
+      "    url: http://www.gstatic.com/generate_204",
+      "    interval: 300",
+      "    tolerance: 50",
+      "    lazy: false",
+      "    proxies:",
+      ...nodes.filter((n) => ["vless", "trojan", "ss", "vmess"].includes(n.type)).map((n) => `      - ${q(n.name)}`),
+      "  - name: 住宅自动",
+      "    type: url-test",
+      "    url: http://www.gstatic.com/generate_204",
+      "    interval: 600",
+      "    tolerance: 100",
+      "    timeout: 15000",
+      "    lazy: true",
+      "    proxies:",
+      ...residential.map((n) => `      - ${q(n.name)}`),
+    ] : []),
     "rules:",
     "  - RULE-SET,adults,老司机",
     "  - RULE-SET,cn_domain,DIRECT",
@@ -255,8 +301,34 @@ export function renderSingbox(nodes) {
   }, null, 2);
 }
 
+// 小火箭：节点链接 + WARP WireGuard 变体（18 DNS），Base64 订阅
+function warpDirectLinks() {
+  const hosts = ["162.159.192.1","162.159.193.1","162.159.195.1","188.114.96.1","188.114.97.1","188.114.98.1","188.114.99.1","162.159.194.1"];
+  const ports = [2408, 500, 1701, 4500];
+  const endpoints = hosts.flatMap((h) => ports.map((pt) => [h, pt]));
+  const obfsParam = JSON.stringify({ jc: "4", jmin: "40", jmax: "70", s1: "0", s2: "0", h1: "1", h2: "2", h3: "3", h4: "4" });
+  const warpLinks = endpoints.map(([server, port], i) => {
+    const qs = new URLSearchParams({
+      publicKey: WARP.publicKey, privateKey: WARP.privateKey,
+      ip: WARP.ip, ipv6: WARP.ipv6, dns: "223.5.5.5",
+      reserved: WARP.reserved.join(","), mtu: String(WARP.mtu),
+      obfs: "amneziawg", obfsParam,
+    });
+    return `wg://${server}:${port}?${qs}#${encodeURIComponent("WARP直连-" + (i + 1))}`;
+  });
+  return warpLinks;
+}
+
+export function renderRocket(nodes) {
+  const text = [...warpDirectLinks(), ...nodes.map((n) => n.raw)].join("\n");
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
 export function renderBase64(nodes) {
-  const text = nodes.map((n) => n.raw).join("\n");
+  const text = [...warpDirectLinks(), ...nodes.map((n) => n.raw)].join("\n");
   const bytes = new TextEncoder().encode(text);
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);

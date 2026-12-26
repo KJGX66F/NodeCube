@@ -1,7 +1,8 @@
 // 入口：抓上游（缓存+多源回退）→ 三种订阅 / 健康检查 / 首页条款
 import { SOURCES, CACHE_TTL_SECONDS } from "./sources.js";
 import { parseLinks } from "./parse.js";
-import { renderClash, renderSingbox, renderBase64 } from "./render.js";
+import { renderClash, renderSingbox, renderBase64, renderRocket } from "./render.js";
+import { loadResidential } from "./residential.js";
 
 let memo = null; // { at, nodes, report }
 
@@ -86,8 +87,15 @@ function home(origin, key) {
 <b>订阅链接</b><span style="background:#e3f2fd;color:#1565c0;border-radius:999px;padding:2px 10px;font-size:12px">当前节点 <span id="cnt">加载中…</span> 个 · 每3小时刷新</span></div>
 ${row("u1", "Clash / Mihomo（电脑 Clash Verge · 手机 FlClash）", "clash")}
 ${row("u2", "sing-box", "sb")}
-${row("u3", "Base64 通用（无老司机/WARP）", "base64")}
-<p style="font-size:12px;color:#5b7186;margin:14px 0 0">Clash / sing-box 含老司机分组与 WARP 链式出口（前置走提取节点）· 已服务端测活过滤，质量以你本地客户端测速为准。</p>
+${row("u3", "Base64 通用（v2rayN/NG，节点+WARP直连）", "base64")}
+${row("u4", "小火箭 Shadowrocket（节点+WARP直连）", "rocket")}
+<div style="background:#e8f4ff;border:2px solid #1e88e5;border-radius:10px;padding:12px 14px;margin:14px 0 0;font-size:14px;line-height:1.9;color:#123">
+<b style="font-size:15px">📋 各客户端支持说明</b><br>
+✅ <b>Clash</b>（Verge/FlClash）：全功能，节点+老司机+🏠住宅落地<br>
+✅ <b>sing-box</b>：节点+老司机<br>
+✅ <b>小火箭 / v2rayN / v2rayNG</b>：节点+WARP直连（开不了换下一个 WARP直连）<br>
+⚠️ 住宅落地只有 Clash 有，其他客户端没有<br>
+<span style="color:#5b7186;font-size:12px">已服务端测活过滤，质量以你本地测速为准</span></div>
 </div>
 <p style="color:#d32f2f;font-size:13px;text-align:center;margin:18px 0 0">更新订阅失败可以开启代理重新更新，或者使用自定义域名。
 <a href="https://www.youtube.com/watch?v=E3y8IjULqQA" target="_blank" rel="noopener"><button type="button" style="background:#fff;border:1px solid #d32f2f;color:#d32f2f;border-radius:999px;padding:3px 14px;cursor:pointer">免费域名教程</button></a></p>
@@ -132,6 +140,7 @@ export default {
     if (path === "/" || path === "") {
       return new Response(home(url.origin, key), { headers: { "Content-Type": "text/html; charset=utf-8" } });
     }
+    const residential = path === "/clash" ? await loadResidential() : []; // 先拉住宅，别被测活吃光子请求额度
     const { nodes, report, stale } = await loadNodes();
     const head = {
       "Cache-Control": `public, max-age=${CACHE_TTL_SECONDS}`,
@@ -150,11 +159,14 @@ export default {
     }
     switch (path) {
       case "/clash":
-        return new Response(renderClash(nodes),
+        return new Response(renderClash(nodes, residential),
           { headers: { ...head, "Content-Type": "text/yaml; charset=utf-8", "Content-Disposition": "attachment; filename=NodeCube.yaml" } });
       case "/sb":
         return new Response(renderSingbox(nodes),
           { headers: { ...head, "Content-Type": "application/json; charset=utf-8", "Content-Disposition": "attachment; filename=NodeCube.json" } });
+      case "/rocket":
+        return new Response(renderRocket(nodes),
+          { headers: { ...head, "Content-Type": "text/plain; charset=utf-8" } });
       case "/base64":
         return new Response(renderBase64(nodes),
           { headers: { ...head, "Content-Type": "text/plain; charset=utf-8" } });
@@ -173,7 +185,7 @@ async function probeTcp(nodes) {
   // CF 免费版子请求上限 50：测活预算只给大池子的 vmess/ss（最多 45），
   // vless/trojan 精选源实测存活率高，直接保留不占预算
   const tcp = nodes.filter((n) => ["vmess", "ss"].includes(n.type)
-    && !String(n.server).includes(":")).slice(0, 45);
+    && !String(n.server).includes(":")).slice(0, 35); // 留额度给源拉取+住宅清单
   if (!tcp.length) return nodes;
   const alive = new Set();
   let i = 0;

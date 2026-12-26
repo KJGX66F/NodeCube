@@ -39,7 +39,7 @@ assert.ok(sb.outbounds.some((o) => o.tag === "老司机"), "sing-box 老司机�
 assert.ok(sb.route.rules.some((r) => r.outbound === "老司机"), "sing-box adults 路由");
 
 const b64 = renderBase64(nodes);
-assert.equal(decodeMaybeBase64(b64).split("\n").length, 4);
+assert.equal(decodeMaybeBase64(b64).split("\n").length, 36); // 32 WARP直连 + 4 节点
 
 // 回退：第一源空、第二源有节点 → 用第二源；全空 → 503 语义（nodes 空）
 const fakeFetch = async (url) => ({

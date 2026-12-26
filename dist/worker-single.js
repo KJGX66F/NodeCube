@@ -262,6 +262,74 @@ const DNS_SERVERS = [
 ];
 const warpName = (dns) => `WARP·${dns}`;
 
+// 住宅落地：VPN Gate 公开志愿者家宽节点 → Mihomo OpenVPN 出站（自己实现）
+// 清单走镜像（官方常被墙），只取 TCP、日韩优先、剔除 public-vpn 公共中继。
+const URLS = [
+  ...["cdn", "fastly", "gcore", "testingcf", "quantil"].map(
+    (h) => `https://${h}.jsdelivr.net/gh/GeorgeXie2333/vpngate-list-mirror@main/data/vpngate.csv`),
+  "https://raw.githubusercontent.com/GeorgeXie2333/vpngate-list-mirror/main/data/vpngate.csv",
+  "https://www.vpngate.net/api/iphone/",
+];
+const COUNTRY = { JP: "🇯🇵日本家宽", KR: "🇰🇷韩国家宽", TW: "🇹🇼台湾家宽", US: "🇺🇸美国家宽" };
+
+function block(cfg, tag) {
+  const m = cfg.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
+  return m ? m[1].trim() : "";
+}
+
+function parseVpnGate(csv, cap = 24) {
+  const out = [];
+  for (const line of csv.split("\n")) {
+    if (!line || line.startsWith("*") || line.startsWith("#")) continue;
+    const f = line.split(",");
+    if (f.length < 15) continue;
+    const [host, ip, score, ping, speed, , country, sessions] = f;
+    const b64 = f[f.length - 1].trim();
+    if (!COUNTRY[country] || host.startsWith("public-vpn")) continue;
+    if (+sessions > 100 || +speed < 50_000_000 || +ping > 120) continue;
+    let cfg;
+    try { cfg = atob(b64); } catch { continue; }
+    const proto = (cfg.match(/^proto\s+(\w+)/m) || [])[1];
+    const remote = cfg.match(/^remote\s+(\S+)\s+(\d+)/m);
+    if (proto !== "tcp" || !remote) continue; // TCP 才能挂 dialer-proxy 链式
+    const ca = block(cfg, "ca"), cert = block(cfg, "cert"), key = block(cfg, "key");
+    if (!ca || !cert || !key) continue;
+    out.push({
+      name: `${COUNTRY[country]}-${out.length + 1}`,
+      server: remote[1], port: +remote[2], proto,
+      cipher: (cfg.match(/^cipher\s+(\S+)/m) || [])[1] || "AES-128-CBC",
+      auth: (cfg.match(/^auth\s+(\S+)/m) || [])[1] || "SHA1",
+      ca, cert, key,
+      country, ping: +ping, speed: +speed, sessions: +sessions, score: +score,
+    });
+  }
+  out.sort((a, b) => b.speed - a.speed);
+  const quota = { JP: 12, KR: 12, TW: 4, US: 4 }; // 日韩各半，别让日本占满
+  const picked = [];
+  for (const c of ["JP", "KR", "TW", "US"]) picked.push(...out.filter((n) => n.country === c).slice(0, quota[c]));
+  picked.splice(cap);
+  const seen = {};
+  for (const n of picked) { // 按国家重新编号
+    seen[n.country] = (seen[n.country] || 0) + 1;
+    n.name = `${COUNTRY[n.country]}-${seen[n.country]}`;
+  }
+  return picked;
+}
+
+let resiMemo = null;
+async function loadResidential(fetchFn = fetch, now = Date.now()) {
+  if (resiMemo && now - memo.at < 3 * 60 * 60 * 1000) return resiMemo.nodes;
+  for (const url of URLS) {
+    try {
+      const res = await fetchFn(url, { headers: { "User-Agent": "Mozilla/5.0" } });
+      if (!res.ok) continue;
+      const nodes = parseVpnGate(await res.text());
+      if (nodes.length) { resiMemo = { at: now, nodes }; return nodes; }
+    } catch { /* 下一源 */ }
+  }
+  return resiMemo?.nodes || [];
+}
+
 // 三种订阅输出：Clash(Mihomo) YAML / sing-box JSON / Base64 明文链接
 // 全功能版（用户要求按原版全加）：节点选择 + 自动选择 + 老司机 + WARP 链式出口。
 
@@ -340,7 +408,27 @@ function clashWarp(dns) {
   ].join("\n");
 }
 
-function renderClash(nodes) {
+function clashResidential(n) {
+  const block = (k, v) => [`    ${k}: |`, ...v.split("\n").map((l) => "      " + l)];
+  return [
+    `  - name: ${q(n.name)}`,
+    "    type: openvpn",
+    `    server: ${q(n.server)}`,
+    `    port: ${n.port}`,
+    `    proto: ${n.proto}`,
+    "    username: vpn",
+    "    password: vpn",
+    `    cipher: ${n.cipher}`,
+    `    auth: ${n.auth}`,
+    ...block("ca", n.ca),
+    ...block("cert", n.cert),
+    ...block("key", n.key),
+    "    mtu: 1280",
+    "    dialer-proxy: 住宅前置", // 链式：TCP前置 -> 住宅落地 -> 家宽出口
+  ].join("\n");
+}
+
+function renderClash(nodes, residential = []) {
   nodes = nodes.filter((n) => n.type !== "naive"); // Mihomo 不支持 naive，只进 sing-box/Base64
   nodes = uniqueNames(nodes);
   const names = nodes.map((n) => n.name);
@@ -361,11 +449,13 @@ function renderClash(nodes) {
     "proxies:",
     ...nodes.map(clashProxy),
     ...DNS_SERVERS.map(clashWarp),
+    ...residential.map(clashResidential),
     "proxy-groups:",
     "  - name: 节点选择",
     "    type: select",
     "    proxies:",
     "      - 自动选择",
+    ...(residential.length ? ["      - 🏠住宅落地"] : []),
     "      - 老司机",
     ...DNS_SERVERS.map((d) => `      - ${q(warpName(d))}`),
     ...names.map((n) => `      - ${q(n)}`),
@@ -400,6 +490,30 @@ function renderClash(nodes) {
     "      - 老司机自动",
     ...DNS_SERVERS.map((d) => `      - ${q(warpName(d))}`),
     "      - 自动选择",
+    ...(residential.length ? [
+      "  - name: 🏠住宅落地",
+      "    type: select",
+      "    proxies:",
+      "      - 住宅自动",
+      ...residential.map((n) => `      - ${q(n.name)}`),
+      "  - name: 住宅前置",
+      "    type: url-test",
+      "    url: http://www.gstatic.com/generate_204",
+      "    interval: 300",
+      "    tolerance: 50",
+      "    lazy: false",
+      "    proxies:",
+      ...nodes.filter((n) => ["vless", "trojan", "ss", "vmess"].includes(n.type)).map((n) => `      - ${q(n.name)}`),
+      "  - name: 住宅自动",
+      "    type: url-test",
+      "    url: http://www.gstatic.com/generate_204",
+      "    interval: 600",
+      "    tolerance: 100",
+      "    timeout: 15000",
+      "    lazy: true",
+      "    proxies:",
+      ...residential.map((n) => `      - ${q(n.name)}`),
+    ] : []),
     "rules:",
     "  - RULE-SET,adults,老司机",
     "  - RULE-SET,cn_domain,DIRECT",
@@ -518,8 +632,34 @@ function renderSingbox(nodes) {
   }, null, 2);
 }
 
+// 小火箭：节点链接 + WARP WireGuard 变体（18 DNS），Base64 订阅
+function warpDirectLinks() {
+  const hosts = ["162.159.192.1","162.159.193.1","162.159.195.1","188.114.96.1","188.114.97.1","188.114.98.1","188.114.99.1","162.159.194.1"];
+  const ports = [2408, 500, 1701, 4500];
+  const endpoints = hosts.flatMap((h) => ports.map((pt) => [h, pt]));
+  const obfsParam = JSON.stringify({ jc: "4", jmin: "40", jmax: "70", s1: "0", s2: "0", h1: "1", h2: "2", h3: "3", h4: "4" });
+  const warpLinks = endpoints.map(([server, port], i) => {
+    const qs = new URLSearchParams({
+      publicKey: WARP.publicKey, privateKey: WARP.privateKey,
+      ip: WARP.ip, ipv6: WARP.ipv6, dns: "223.5.5.5",
+      reserved: WARP.reserved.join(","), mtu: String(WARP.mtu),
+      obfs: "amneziawg", obfsParam,
+    });
+    return `wg://${server}:${port}?${qs}#${encodeURIComponent("WARP直连-" + (i + 1))}`;
+  });
+  return warpLinks;
+}
+
+function renderRocket(nodes) {
+  const text = [...warpDirectLinks(), ...nodes.map((n) => n.raw)].join("\n");
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
 function renderBase64(nodes) {
-  const text = nodes.map((n) => n.raw).join("\n");
+  const text = [...warpDirectLinks(), ...nodes.map((n) => n.raw)].join("\n");
   const bytes = new TextEncoder().encode(text);
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);
@@ -621,8 +761,15 @@ function home(origin, key) {
 <b>订阅链接</b><span style="background:#e3f2fd;color:#1565c0;border-radius:999px;padding:2px 10px;font-size:12px">当前节点 <span id="cnt">加载中…</span> 个 · 每3小时刷新</span></div>
 ${row("u1", "Clash / Mihomo（电脑 Clash Verge · 手机 FlClash）", "clash")}
 ${row("u2", "sing-box", "sb")}
-${row("u3", "Base64 通用（无老司机/WARP）", "base64")}
-<p style="font-size:12px;color:#5b7186;margin:14px 0 0">Clash / sing-box 含老司机分组与 WARP 链式出口（前置走提取节点）· 已服务端测活过滤，质量以你本地客户端测速为准。</p>
+${row("u3", "Base64 通用（v2rayN/NG，节点+WARP直连）", "base64")}
+${row("u4", "小火箭 Shadowrocket（节点+WARP直连）", "rocket")}
+<div style="background:#e8f4ff;border:2px solid #1e88e5;border-radius:10px;padding:12px 14px;margin:14px 0 0;font-size:14px;line-height:1.9;color:#123">
+<b style="font-size:15px">📋 各客户端支持说明</b><br>
+✅ <b>Clash</b>（Verge/FlClash）：全功能，节点+老司机+🏠住宅落地<br>
+✅ <b>sing-box</b>：节点+老司机<br>
+✅ <b>小火箭 / v2rayN / v2rayNG</b>：节点+WARP直连（开不了换下一个 WARP直连）<br>
+⚠️ 住宅落地只有 Clash 有，其他客户端没有<br>
+<span style="color:#5b7186;font-size:12px">已服务端测活过滤，质量以你本地测速为准</span></div>
 </div>
 <p style="color:#d32f2f;font-size:13px;text-align:center;margin:18px 0 0">更新订阅失败可以开启代理重新更新，或者使用自定义域名。
 <a href="https://www.youtube.com/watch?v=E3y8IjULqQA" target="_blank" rel="noopener"><button type="button" style="background:#fff;border:1px solid #d32f2f;color:#d32f2f;border-radius:999px;padding:3px 14px;cursor:pointer">免费域名教程</button></a></p>
@@ -667,6 +814,7 @@ const worker = {
     if (path === "/" || path === "") {
       return new Response(home(url.origin, key), { headers: { "Content-Type": "text/html; charset=utf-8" } });
     }
+    const residential = path === "/clash" ? await loadResidential() : []; // 先拉住宅，别被测活吃光子请求额度
     const { nodes, report, stale } = await loadNodes();
     const head = {
       "Cache-Control": `public, max-age=${CACHE_TTL_SECONDS}`,
@@ -685,11 +833,14 @@ const worker = {
     }
     switch (path) {
       case "/clash":
-        return new Response(renderClash(nodes),
+        return new Response(renderClash(nodes, residential),
           { headers: { ...head, "Content-Type": "text/yaml; charset=utf-8", "Content-Disposition": "attachment; filename=NodeCube.yaml" } });
       case "/sb":
         return new Response(renderSingbox(nodes),
           { headers: { ...head, "Content-Type": "application/json; charset=utf-8", "Content-Disposition": "attachment; filename=NodeCube.json" } });
+      case "/rocket":
+        return new Response(renderRocket(nodes),
+          { headers: { ...head, "Content-Type": "text/plain; charset=utf-8" } });
       case "/base64":
         return new Response(renderBase64(nodes),
           { headers: { ...head, "Content-Type": "text/plain; charset=utf-8" } });
@@ -708,7 +859,7 @@ async function probeTcp(nodes) {
   // CF 免费版子请求上限 50：测活预算只给大池子的 vmess/ss（最多 45），
   // vless/trojan 精选源实测存活率高，直接保留不占预算
   const tcp = nodes.filter((n) => ["vmess", "ss"].includes(n.type)
-    && !String(n.server).includes(":")).slice(0, 45);
+    && !String(n.server).includes(":")).slice(0, 35); // 留额度给源拉取+住宅清单
   if (!tcp.length) return nodes;
   const alive = new Set();
   let i = 0;
