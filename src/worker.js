@@ -1,3 +1,4 @@
+// 节点魔方 NodeCube v0.1.26
 // 入口：抓上游（缓存+多源回退）→ 三种订阅 / 健康检查 / 首页条款
 import { SOURCES, CACHE_TTL_SECONDS } from "./sources.js";
 import { parseLinks } from "./parse.js";
@@ -79,7 +80,7 @@ function home(origin, key) {
 <div style="text-align:center;margin-bottom:20px">
 <div style="font-size:52px">🧊</div>
 <h1 style="margin:6px 0 4px;font-size:30px">节点魔方 <span style="color:#1e88e5">NodeCube</span></h1>
-<p style="margin:0;color:#5b7186;font-size:13px">免费节点订阅 · 自动测活 · 老司机 WARP 出口</p>
+<p style="margin:0;color:#5b7186;font-size:13px">免费节点订阅 · 自动测活 · 老司机 WARP 出口 · v0.1.26</p>
 <p style="margin:10px auto 0;max-width:480px;background:#fff3cd;border:1px solid #ffe08a;border-radius:8px;padding:6px 10px;font-size:12px;color:#7a5b00">${TERMS}</p>
 </div>
 <div style="background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(30,136,229,.12);padding:18px">

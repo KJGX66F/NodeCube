@@ -1,4 +1,4 @@
-// 订阅转换 Worker（单文件手动复制版）
+// 节点魔方 NodeCube v0.1.26（单文件手动复制版）
 // 仅供学习交流，下载后24小时内删除，不得用于违法用途，后果自负。
 // 上游源清单：只放公开提取源的明文/Base64 输出，不抄任何项目代码。
 // 每源带 jsDelivr 镜像；多源合并去重，IPv4+TCP 节点排前面（国内直连优先）。
@@ -270,14 +270,14 @@ const URLS = [
   "https://raw.githubusercontent.com/GeorgeXie2333/vpngate-list-mirror/main/data/vpngate.csv",
   "https://www.vpngate.net/api/iphone/",
 ];
-const COUNTRY = { JP: "🇯🇵日本家宽", KR: "🇰🇷韩国家宽", TW: "🇹🇼台湾家宽", US: "🇺🇸美国家宽" };
+const COUNTRY = { JP: "🇯🇵日本家宽", KR: "🇰🇷韩国家宽", TW: "🇹🇼台湾家宽", US: "🇺🇸美国家宽", DE: "🇩🇪德国家宽", GB: "🇬🇧英国家宽", FR: "🇫🇷法国家宽", NL: "🇳🇱荷兰家宽" };
 
 function block(cfg, tag) {
   const m = cfg.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
   return m ? m[1].trim() : "";
 }
 
-function parseVpnGate(csv, cap = 24) {
+function parseVpnGate(csv, cap = 40) {
   const out = [];
   for (const line of csv.split("\n")) {
     if (!line || line.startsWith("*") || line.startsWith("#")) continue;
@@ -286,7 +286,8 @@ function parseVpnGate(csv, cap = 24) {
     const [host, ip, score, ping, speed, , country, sessions] = f;
     const b64 = f[f.length - 1].trim();
     if (!COUNTRY[country] || host.startsWith("public-vpn")) continue;
-    if (+sessions > 100 || +speed < 50_000_000 || +ping > 120) continue;
+    const far = ["DE","GB","FR","NL","US"].includes(country);
+    if (+sessions > 100 || +speed < (far ? 10_000_000 : 50_000_000) || +ping > (far ? 400 : 120)) continue;
     let cfg;
     try { cfg = atob(b64); } catch { continue; }
     const proto = (cfg.match(/^proto\s+(\w+)/m) || [])[1];
@@ -304,9 +305,9 @@ function parseVpnGate(csv, cap = 24) {
     });
   }
   out.sort((a, b) => b.speed - a.speed);
-  const quota = { JP: 12, KR: 12, TW: 4, US: 4 }; // 日韩各半，别让日本占满
+  const quota = { JP: 10, KR: 10, TW: 3, US: 3, DE: 4, GB: 4, FR: 3, NL: 3 }; // 日韩各半，别让日本占满
   const picked = [];
-  for (const c of ["JP", "KR", "TW", "US"]) picked.push(...out.filter((n) => n.country === c).slice(0, quota[c]));
+  for (const c of ["JP", "KR", "DE", "GB", "FR", "NL", "TW", "US"]) picked.push(...out.filter((n) => n.country === c).slice(0, quota[c]));
   picked.splice(cap);
   const seen = {};
   for (const n of picked) { // 按国家重新编号
@@ -676,6 +677,7 @@ function uniqueNames(nodes) {
   });
 }
 
+// 节点魔方 NodeCube v0.1.26
 // 入口：抓上游（缓存+多源回退）→ 三种订阅 / 健康检查 / 首页条款
 
 let memo = null; // { at, nodes, report }
@@ -753,7 +755,7 @@ function home(origin, key) {
 <div style="text-align:center;margin-bottom:20px">
 <div style="font-size:52px">🧊</div>
 <h1 style="margin:6px 0 4px;font-size:30px">节点魔方 <span style="color:#1e88e5">NodeCube</span></h1>
-<p style="margin:0;color:#5b7186;font-size:13px">免费节点订阅 · 自动测活 · 老司机 WARP 出口</p>
+<p style="margin:0;color:#5b7186;font-size:13px">免费节点订阅 · 自动测活 · 老司机 WARP 出口 · v0.1.26</p>
 <p style="margin:10px auto 0;max-width:480px;background:#fff3cd;border:1px solid #ffe08a;border-radius:8px;padding:6px 10px;font-size:12px;color:#7a5b00">${TERMS}</p>
 </div>
 <div style="background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(30,136,229,.12);padding:18px">

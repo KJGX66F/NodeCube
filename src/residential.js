@@ -6,14 +6,14 @@ const URLS = [
   "https://raw.githubusercontent.com/GeorgeXie2333/vpngate-list-mirror/main/data/vpngate.csv",
   "https://www.vpngate.net/api/iphone/",
 ];
-const COUNTRY = { JP: "🇯🇵日本家宽", KR: "🇰🇷韩国家宽", TW: "🇹🇼台湾家宽", US: "🇺🇸美国家宽" };
+const COUNTRY = { JP: "🇯🇵日本家宽", KR: "🇰🇷韩国家宽", TW: "🇹🇼台湾家宽", US: "🇺🇸美国家宽", DE: "🇩🇪德国家宽", GB: "🇬🇧英国家宽", FR: "🇫🇷法国家宽", NL: "🇳🇱荷兰家宽" };
 
 function block(cfg, tag) {
   const m = cfg.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
   return m ? m[1].trim() : "";
 }
 
-export function parseVpnGate(csv, cap = 24) {
+export function parseVpnGate(csv, cap = 40) {
   const out = [];
   for (const line of csv.split("\n")) {
     if (!line || line.startsWith("*") || line.startsWith("#")) continue;
@@ -22,7 +22,8 @@ export function parseVpnGate(csv, cap = 24) {
     const [host, ip, score, ping, speed, , country, sessions] = f;
     const b64 = f[f.length - 1].trim();
     if (!COUNTRY[country] || host.startsWith("public-vpn")) continue;
-    if (+sessions > 100 || +speed < 50_000_000 || +ping > 120) continue;
+    const far = ["DE","GB","FR","NL","US"].includes(country);
+    if (+sessions > 100 || +speed < (far ? 10_000_000 : 50_000_000) || +ping > (far ? 400 : 120)) continue;
     let cfg;
     try { cfg = atob(b64); } catch { continue; }
     const proto = (cfg.match(/^proto\s+(\w+)/m) || [])[1];
@@ -40,9 +41,9 @@ export function parseVpnGate(csv, cap = 24) {
     });
   }
   out.sort((a, b) => b.speed - a.speed);
-  const quota = { JP: 12, KR: 12, TW: 4, US: 4 }; // 日韩各半，别让日本占满
+  const quota = { JP: 10, KR: 10, TW: 3, US: 3, DE: 4, GB: 4, FR: 3, NL: 3 }; // 日韩各半，别让日本占满
   const picked = [];
-  for (const c of ["JP", "KR", "TW", "US"]) picked.push(...out.filter((n) => n.country === c).slice(0, quota[c]));
+  for (const c of ["JP", "KR", "DE", "GB", "FR", "NL", "TW", "US"]) picked.push(...out.filter((n) => n.country === c).slice(0, quota[c]));
   picked.splice(cap);
   const seen = {};
   for (const n of picked) { // 按国家重新编号
