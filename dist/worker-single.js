@@ -1,4 +1,4 @@
-// 节点魔方 NodeCube v0.1.26（单文件手动复制版）
+// 节点魔方 NodeCube v0.1.27（单文件手动复制版）
 // 仅供学习交流，下载后24小时内删除，不得用于违法用途，后果自负。
 // 上游源清单：只放公开提取源的明文/Base64 输出，不抄任何项目代码。
 // 每源带 jsDelivr 镜像；多源合并去重，IPv4+TCP 节点排前面（国内直连优先）。
@@ -265,10 +265,10 @@ const warpName = (dns) => `WARP·${dns}`;
 // 住宅落地：VPN Gate 公开志愿者家宽节点 → Mihomo OpenVPN 出站（自己实现）
 // 清单走镜像（官方常被墙），只取 TCP、日韩优先、剔除 public-vpn 公共中继。
 const URLS = [
+  "https://www.vpngate.net/api/iphone/",
   ...["cdn", "fastly", "gcore", "testingcf", "quantil"].map(
     (h) => `https://${h}.jsdelivr.net/gh/GeorgeXie2333/vpngate-list-mirror@main/data/vpngate.csv`),
   "https://raw.githubusercontent.com/GeorgeXie2333/vpngate-list-mirror/main/data/vpngate.csv",
-  "https://www.vpngate.net/api/iphone/",
 ];
 const COUNTRY = { JP: "🇯🇵日本家宽", KR: "🇰🇷韩国家宽", TW: "🇹🇼台湾家宽", US: "🇺🇸美国家宽", DE: "🇩🇪德国家宽", GB: "🇬🇧英国家宽", FR: "🇫🇷法国家宽", NL: "🇳🇱荷兰家宽" };
 
@@ -277,7 +277,7 @@ function block(cfg, tag) {
   return m ? m[1].trim() : "";
 }
 
-function parseVpnGate(csv, cap = 40) {
+function parseVpnGate(csv, cap = 48) {
   const out = [];
   for (const line of csv.split("\n")) {
     if (!line || line.startsWith("*") || line.startsWith("#")) continue;
@@ -285,7 +285,8 @@ function parseVpnGate(csv, cap = 40) {
     if (f.length < 15) continue;
     const [host, ip, score, ping, speed, , country, sessions] = f;
     const b64 = f[f.length - 1].trim();
-    if (!COUNTRY[country] || host.startsWith("public-vpn")) continue;
+    if (!COUNTRY[country]) continue;
+    const dc = host.startsWith("public-vpn");
     const far = ["DE","GB","FR","NL","US"].includes(country);
     if (+sessions > 100 || +speed < (far ? 10_000_000 : 50_000_000) || +ping > (far ? 400 : 120)) continue;
     let cfg;
@@ -301,31 +302,34 @@ function parseVpnGate(csv, cap = 40) {
       cipher: (cfg.match(/^cipher\s+(\S+)/m) || [])[1] || "AES-128-CBC",
       auth: (cfg.match(/^auth\s+(\S+)/m) || [])[1] || "SHA1",
       ca, cert, key,
-      country, ping: +ping, speed: +speed, sessions: +sessions, score: +score,
+      country, dc, ping: +ping, speed: +speed, sessions: +sessions, score: +score,
     });
   }
-  out.sort((a, b) => b.speed - a.speed);
-  const quota = { JP: 10, KR: 10, TW: 3, US: 3, DE: 4, GB: 4, FR: 3, NL: 3 }; // 日韩各半，别让日本占满
-  const picked = [];
-  for (const c of ["JP", "KR", "DE", "GB", "FR", "NL", "TW", "US"]) picked.push(...out.filter((n) => n.country === c).slice(0, quota[c]));
+  out.sort((a, b) => (a.dc - b.dc) || (b.speed - a.speed));
+  const picked = out; // 不按国家限额，家宽优先速度排序，上限48
   picked.splice(cap);
   const seen = {};
   for (const n of picked) { // 按国家重新编号
     seen[n.country] = (seen[n.country] || 0) + 1;
-    n.name = `${COUNTRY[n.country]}-${seen[n.country]}`;
+    n.name = `${COUNTRY[n.country].replace("家宽", n.dc ? "机房" : "家宽")}-${seen[n.country]}`;
   }
   return picked;
 }
 
 let resiMemo = null;
 async function loadResidential(fetchFn = fetch, now = Date.now()) {
-  if (resiMemo && now - memo.at < 3 * 60 * 60 * 1000) return resiMemo.nodes;
+  if (resiMemo && now - resiMemo.at < 30 * 60 * 1000) return resiMemo.nodes;
   for (const url of URLS) {
     try {
       const res = await fetchFn(url, { headers: { "User-Agent": "Mozilla/5.0" } });
       if (!res.ok) continue;
-      const nodes = parseVpnGate(await res.text());
-      if (nodes.length) { resiMemo = { at: now, nodes }; return nodes; }
+      const fresh = parseVpnGate(await res.text());
+      if (fresh.length) {
+        const seen = new Set(fresh.map((n) => `${n.server}|${n.port}`));
+        const merged = [...fresh, ...(resiMemo?.nodes || []).filter((n) => !seen.has(`${n.server}|${n.port}`))].slice(0, 48);
+        resiMemo = { at: now, nodes: merged };
+        return merged;
+      }
     } catch { /* 下一源 */ }
   }
   return resiMemo?.nodes || [];
@@ -677,7 +681,7 @@ function uniqueNames(nodes) {
   });
 }
 
-// 节点魔方 NodeCube v0.1.26
+// 节点魔方 NodeCube v0.1.27
 // 入口：抓上游（缓存+多源回退）→ 三种订阅 / 健康检查 / 首页条款
 
 let memo = null; // { at, nodes, report }
@@ -755,7 +759,7 @@ function home(origin, key) {
 <div style="text-align:center;margin-bottom:20px">
 <div style="font-size:52px">🧊</div>
 <h1 style="margin:6px 0 4px;font-size:30px">节点魔方 <span style="color:#1e88e5">NodeCube</span></h1>
-<p style="margin:0;color:#5b7186;font-size:13px">免费节点订阅 · 自动测活 · 老司机 WARP 出口 · v0.1.26</p>
+<p style="margin:0;color:#5b7186;font-size:13px">免费节点订阅 · 自动测活 · 老司机 WARP 出口 · v0.1.27</p>
 <p style="margin:10px auto 0;max-width:480px;background:#fff3cd;border:1px solid #ffe08a;border-radius:8px;padding:6px 10px;font-size:12px;color:#7a5b00">${TERMS}</p>
 </div>
 <div style="background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(30,136,229,.12);padding:18px">
